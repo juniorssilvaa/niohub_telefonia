@@ -165,25 +165,63 @@ IP público.
 
 ## ⚙️ Início Rápido
 
-```bash
-git clone https://github.com/AstraOnlineWeb/NIO HUB Telefonia.git
-cd NIO HUB Telefonia
+### 📋 Pré-requisitos
 
-go mod download                 # dependências Go
-cd client && npm install && cd ..   # dependências do cliente React
+Antes de clonar e rodar o projeto em qualquer PC, instale:
+
+| Ferramenta | Versão mínima | Link |
+|---|---|---|
+| **Go** | 1.26+ | [go.dev/dl](https://go.dev/dl) |
+| **Node.js** | 18+ | [nodejs.org](https://nodejs.org) |
+| **Git** | qualquer | [git-scm.com](https://git-scm.com) |
+
+### 📦 Arquivos grandes (Releases)
+
+Dois arquivos **não estão no repositório** por excederem o limite do GitHub (100 MB), mas são necessários para rodar no **Windows**. Baixe-os na [página de Releases](https://github.com/juniorssilvaa/niohub_telefonia/releases/latest):
+
+| Arquivo | Tamanho | Para que serve |
+|---|---|---|
+| `postgresql-binaries.zip` | ~310 MB | PostgreSQL portátil para Windows (banco de dados embutido) |
+| `w64devkit.zip` | ~73 MB | Compilador GCC para Windows (necessário para áudio ao vivo) |
+
+Após baixar, **extraia na raiz do projeto**:
+- `postgresql-binaries.zip` → extrair como pasta `postgres/` na raiz
+- `w64devkit.zip` → extrair como pasta `w64devkit/` na raiz
+
+### 🚀 Instalação passo a passo (novo PC)
+
+```bash
+# 1. Clonar o repositório
+git clone https://github.com/juniorssilvaa/niohub_telefonia.git
+cd niohub_telefonia
+
+# 2. Baixar dependências Go
+go mod download
+
+# 3. Baixar dependências do cliente React
+cd client && npm install && cd ..
 ```
+
+> ⚠️ **Lembre-se:** baixe e extraia os arquivos `postgresql-binaries.zip` e `w64devkit.zip`
+> da [página de Releases](https://github.com/juniorssilvaa/niohub_telefonia/releases/latest)
+> antes de continuar.
 
 ### Dependência: PostgreSQL (Obrigatório)
 
-O servidor requer um banco de dados PostgreSQL. O projeto inclui uma versão portátil para Windows no diretório `postgres`.
-Para iniciá-lo, execute no PowerShell:
+O servidor requer um banco de dados PostgreSQL. O projeto inclui uma versão portátil para Windows no diretório `postgres` (baixe o `postgresql-binaries.zip` nos Releases e extraia como `postgres/`).
+
+Para iniciar o PostgreSQL portátil, execute no PowerShell:
 
 ```powershell
 .\postgres\pgsql\bin\pg_ctl.exe start -D ".\postgres\data" -l ".\postgres\postgres.log" -w
 ```
 A URL de conexão padrão será: `postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable`
 
+> **Alternativa:** Se preferir, instale o [PostgreSQL oficial](https://www.postgresql.org/download/) e configure a variável `WACALLS_PG_URL` com sua URL de conexão.
+
 ### Rodar (somente sinalização — sem compilador C; pareia e chama, sem áudio)
+
+Funciona **sem** o `w64devkit`. Ideal para testar rapidamente:
 
 ```powershell
 $env:WACALLS_PG_URL="postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable"
@@ -192,7 +230,7 @@ go run ./cmd/server -addr :8080 -debug
 
 ### Rodar (áudio ao vivo — codec MLow nativo via cgo no Windows)
 
-O áudio bidirecional exige a biblioteca nativa `libopus_mlow`. No Windows, utilize o compilador `w64devkit` incluso no projeto e as DLLs da pasta `native/`.
+O áudio bidirecional exige a biblioteca nativa `libopus_mlow`. No Windows, utilize o compilador `w64devkit` (baixe o `w64devkit.zip` nos Releases e extraia como `w64devkit/`) e as DLLs da pasta `native/`.
 
 Execute no PowerShell (na raiz do projeto):
 
