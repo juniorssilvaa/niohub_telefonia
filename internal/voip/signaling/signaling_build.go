@@ -141,10 +141,18 @@ func BuildTerminateStanza(peerJid types.JID, callID string, callCreator types.JI
 	})
 }
 
-func BuildRejectStanza(peerJid types.JID, callID string, callCreator types.JID) waBinary.Node {
+func BuildRejectStanza(peerJid types.JID, callID string, callCreator types.JID, reason string) waBinary.Node {
+	cleanCreator := wanode.MustJID(wanode.CleanJID(callCreator.String()))
+	if reason == "" {
+		reason = "declined"
+	}
 	return callWrap(peerJid, waBinary.Node{
 		Tag:   "reject",
-		Attrs: waBinary.Attrs{"call-id": callID, "call-creator": callCreator},
+		Attrs: waBinary.Attrs{
+			"call-id":      callID,
+			"call-creator": cleanCreator,
+			"reason":       reason,
+		},
 	})
 }
 

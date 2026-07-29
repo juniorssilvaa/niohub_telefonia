@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📞 AstraCalls
+# 📞 NIO HUB Telefonia
 
 **Chamadas de voz do WhatsApp em Go puro, direto do navegador — agora prontas para produção SaaS.**
 
@@ -14,13 +14,13 @@ Mídia VoIP nativa, multi-conta (multi-sessão), API de mensagens, webhooks, int
 [![Docker](https://img.shields.io/badge/Docker-Swarm-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/engine/swarm/)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](#-licença)
 
-[Visão Geral](#-visão-geral) · [Novidades](#-o-que-o-astracalls-adiciona) · [Arquitetura](#-arquitetura) · [Início Rápido](#-início-rápido) · [Deploy](#-deploy-em-produção-docker-swarm--traefik) · [API](#-api) · [Suporte](#️-suporte-profissional)
+[Visão Geral](#-visão-geral) · [Novidades](#-o-que-o-NIO HUB Telefonia-adiciona) · [Arquitetura](#-arquitetura) · [Início Rápido](#-início-rápido) · [Deploy](#-deploy-em-produção-docker-swarm--traefik) · [API](#-api) · [Solução de Problemas](./troubleshooting.md) · [Suporte](#️-suporte-profissional)
 
 </div>
 
 ---
 
-> **AstraCalls** é um fork de produção do [**WaCalls**](https://github.com/JotaDev66/WaCalls)
+> **NIO HUB Telefonia** é um fork de produção do [**WaCalls**](https://github.com/JotaDev66/WaCalls)
 > (de [@jotadev66](https://github.com/jotadev66)). Mantém todo o núcleo VoIP nativo em Go e
 > adiciona a camada que faltava para operar como serviço: **PostgreSQL por sessão**,
 > **API de mensagens**, **webhooks**, **integração nativa com Chatwoot** (inclusive um
@@ -32,7 +32,7 @@ Mídia VoIP nativa, multi-conta (multi-sessão), API de mensagens, webhooks, int
 
 ## 📋 Visão Geral
 
-O AstraCalls pareia uma ou mais contas do WhatsApp via **QR code** e permite **fazer e
+O NIO HUB Telefonia pareia uma ou mais contas do WhatsApp via **QR code** e permite **fazer e
 receber chamadas de voz 1:1** de qualquer navegador. O microfone do navegador é enviado
 por **WebRTC (Opus)** para o servidor Go, que transcodifica para o codec **MLow** da Meta
 e injeta a mídia na malha de **relay SRTP** do WhatsApp — e o caminho inverso traz o áudio
@@ -56,7 +56,7 @@ por call ID.
 
 ---
 
-## 🚀 O que o AstraCalls adiciona
+## 🚀 O que o NIO HUB Telefonia adiciona
 
 Tudo abaixo foi construído **por cima** do WaCalls original, sem quebrar o núcleo VoIP:
 
@@ -166,30 +166,45 @@ IP público.
 ## ⚙️ Início Rápido
 
 ```bash
-git clone https://github.com/AstraOnlineWeb/AstraCalls.git
-cd AstraCalls
+git clone https://github.com/AstraOnlineWeb/NIO HUB Telefonia.git
+cd NIO HUB Telefonia
 
 go mod download                 # dependências Go
 cd client && npm install && cd ..   # dependências do cliente React
 ```
 
+### Dependência: PostgreSQL (Obrigatório)
+
+O servidor requer um banco de dados PostgreSQL. O projeto inclui uma versão portátil para Windows no diretório `postgres`.
+Para iniciá-lo, execute no PowerShell:
+
+```powershell
+.\postgres\pgsql\bin\pg_ctl.exe start -D ".\postgres\data" -l ".\postgres\postgres.log" -w
+```
+A URL de conexão padrão será: `postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable`
+
 ### Rodar (somente sinalização — sem compilador C; pareia e chama, sem áudio)
 
-```bash
-go run ./cmd/server -addr :8080          # adicione -debug para logs verbosos
+```powershell
+$env:WACALLS_PG_URL="postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable"
+go run ./cmd/server -addr :8080 -debug
 ```
 
-### Rodar (áudio ao vivo — codec MLow nativo via cgo)
+### Rodar (áudio ao vivo — codec MLow nativo via cgo no Windows)
 
-```bash
-CGO_ENABLED=1 \
-CGO_LDFLAGS="-L$PWD/native -Wl,-rpath,$PWD/native" \
+O áudio bidirecional exige a biblioteca nativa `libopus_mlow`. No Windows, utilize o compilador `w64devkit` incluso no projeto e as DLLs da pasta `native/`.
+
+Execute no PowerShell (na raiz do projeto):
+
+```powershell
+$env:WACALLS_PG_URL="postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable"
+$env:CGO_ENABLED="1"
+$env:CC="$PWD\w64devkit\bin\gcc.exe"
+$env:CGO_LDFLAGS="-L$PWD/native -lopus_mlow"
+$env:PATH="$PWD\w64devkit\bin;$PWD\native;" + $env:PATH
+
 go run -tags mlow ./cmd/server -addr :8080 -debug
 ```
-
-> O áudio real exige cgo + `native/libopus_mlow.so` (compilada de
-> [opus_mlow](https://github.com/edgardmessias/opus_mlow), com a SONAME corrigida para
-> `libopus_mlow.so`).
 
 Abra `http://localhost:8080`, clique em **Nova sessão** e escaneie o QR (também impresso no
 terminal) em **WhatsApp → Aparelhos conectados**.
@@ -230,7 +245,7 @@ docker build -t astraonline/wacalls:develop .
 docker push astraonline/wacalls:develop
 
 # deploy da stack (Postgres + servidor em rede de host + proxy Traefik)
-docker stack deploy -c astracalls-stack.yml astracalls
+docker stack deploy -c NIO HUB Telefonia-stack.yml NIO HUB Telefonia
 ```
 
 Notas de produção:
@@ -266,7 +281,7 @@ marcados com o `sessionId` de origem. Se `WACALLS_API_KEY` estiver setada, envie
 | `GET` | `/api/sessions/{sid}/history` | Histórico recente (até 50 registros) |
 | `GET` | `/api/events` | Server-sent events (sessões, auth, chamadas) |
 
-### Mensagens, webhooks e Chatwoot *(novo no AstraCalls)*
+### Mensagens, webhooks e Chatwoot *(novo no NIO HUB Telefonia)*
 
 | Método | Rota | Função |
 |---|---|---|
@@ -300,7 +315,7 @@ cd client && npm run build    # type-check + build de produção do cliente
 
 ## 👥 Colaboradores
 
-O AstraCalls é construído sobre o excelente trabalho da equipe do **WaCalls**. Todos os
+O NIO HUB Telefonia é construído sobre o excelente trabalho da equipe do **WaCalls**. Todos os
 créditos do projeto original:
 
 <div align="center">
@@ -349,12 +364,12 @@ Precisa de ajuda para melhorar, customizar ou implementar o projeto?
 
 ## 📄 Licença
 
-O AstraCalls é distribuído sob a licença **GNU AGPL-3.0** — veja [LICENSE](./LICENSE).
+O NIO HUB Telefonia é distribuído sob a licença **GNU AGPL-3.0** — veja [LICENSE](./LICENSE).
 
 Isso significa que qualquer uso em rede (inclusive SaaS) exige disponibilizar o
 código-fonte das modificações aos usuários do serviço.
 
-O AstraCalls é um fork do [WaCalls](https://github.com/JotaDev66/WaCalls), que é
+O NIO HUB Telefonia é um fork do [WaCalls](https://github.com/JotaDev66/WaCalls), que é
 licenciado sob **MIT**. Conforme exigido pela MIT, o aviso de copyright original
 (© 2026 jotadev66) é preservado em [LICENSE.WaCalls](./LICENSE.WaCalls). As porções
 originais permanecem sob os termos MIT; o trabalho derivado, como um todo, é

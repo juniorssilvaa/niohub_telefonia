@@ -280,3 +280,18 @@ func (m *CallManager) HandleCallTerminate(node *waBinary.Node) {
 	}
 	m.cleanupMedia()
 }
+
+// UpdatePeerDeviceJid stores the device-specific JID of the peer (with :device suffix).
+// This is called when we receive a relaylatency from the peer, which carries the full JID.
+// We use this JID when sending terminate/reject so it reaches the right device.
+func (m *CallManager) UpdatePeerDeviceJid(fromJid types.JID) {
+	if fromJid.Device == 0 {
+		return // bare JID, not useful
+	}
+	m.mu.Lock()
+	if m.peerDeviceJid == "" {
+		m.peerDeviceJid = fromJid.String()
+		m.log.Debug("peer device JID updated", "jid", m.peerDeviceJid)
+	}
+	m.mu.Unlock()
+}

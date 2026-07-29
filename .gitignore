@@ -44,3 +44,9 @@ Thumbs.db
 /wacalls-mlow
 /wacalls-orig
 /Caddyfile
+
+scratch/w64devkit.zip
+scratch/postgresql-binaries.zip
+*.zip
+postgres/
+w64devkit/

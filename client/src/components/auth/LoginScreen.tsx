@@ -38,7 +38,7 @@ export const LoginScreen = ({ onSuccess }: { onSuccess: () => void }) => {
             <KeyRound className="h-4 w-4" />
           </span>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight">WaCalls</h1>
+            <h1 className="text-lg font-semibold tracking-tight">NIO HUB Telefonia</h1>
             <p className="text-xs text-muted-foreground">Acesse com a URL e a API key</p>
           </div>
         </div>

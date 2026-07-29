@@ -106,3 +106,7 @@ func (s *Socket) ResolveLIDForPN(ctx context.Context, pn types.JID) types.JID {
 	}
 	return pn
 }
+
+func (s *Socket) RejectCall(ctx context.Context, callFrom types.JID, callID string) error {
+	return s.cli.RejectCall(ctx, callFrom, callID)
+}

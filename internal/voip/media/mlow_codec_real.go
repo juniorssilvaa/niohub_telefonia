@@ -46,7 +46,7 @@ const (
 	ctlSetUsingSmpl  = 4050
 	ctlSignalVoice   = 3001
 
-	mlowMaxOut = 5760
+	mlowMaxOut = 1920
 )
 
 var globalInitOnce sync.Once
@@ -119,13 +119,13 @@ func (c *mlowCodec) Encode(pcm []float32) ([]byte, error) {
 }
 
 func (c *mlowCodec) Decode(frame []byte) ([]float32, error) {
-	out := make([]C.int16_t, mlowMaxOut)
+	out := make([]C.int16_t, mlowFrameSize)
 	var n C.int
 	if frame == nil {
 		n = C.opus_decode(c.decoder, nil, 0, &out[0], C.int(mlowFrameSize), 0)
 	} else {
 		cdata := (*C.uchar)(unsafe.Pointer(&frame[0]))
-		n = C.opus_decode(c.decoder, cdata, C.int32_t(len(frame)), &out[0], C.int(mlowMaxOut), 0)
+		n = C.opus_decode(c.decoder, cdata, C.int32_t(len(frame)), &out[0], C.int(mlowFrameSize), 0)
 	}
 	if n <= 0 {
 		return make([]float32, mlowFrameSize), nil

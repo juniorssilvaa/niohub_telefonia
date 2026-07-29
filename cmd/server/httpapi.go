@@ -242,7 +242,14 @@ func (s *server) doStartCall(sess *Session, w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "max concurrent calls"})
 		return
 	}
-	peer := types.NewJID(normalizePhone(body.Phone), types.DefaultUserServer)
+	phoneNormalized := normalizePhone(body.Phone)
+	peer := types.NewJID(phoneNormalized, types.DefaultUserServer)
+
+	// Resolve o JID real usando whatsmeow (trata nono dígito do Brasil e LIDs)
+	if resp, err := sess.client.IsOnWhatsApp(r.Context(), []string{"+" + phoneNormalized}); err == nil && len(resp) > 0 && resp[0].IsIn {
+		peer = resp[0].JID
+	}
+	sess.log.Info("iniciando chamada", "phone", body.Phone, "resolved_jid", peer.String())
 
 	callID, err := sess.startOutgoing(r.Context(), peer, false)
 	if err != nil {
@@ -281,11 +288,16 @@ func (s *server) doWebRTC(sess *Session, w http.ResponseWriter, r *http.Request)
 		s.log.Warn("browser Opus codec unavailable — call audio disabled", "err", ocErr)
 		browserOpus = nil
 	}
+	var pktCount int
 	bridge.OnBrowserRTP = func(payload []byte) {
+		pktCount++
 		if browserOpus == nil {
 			return
 		}
 		pcm48, err := browserOpus.Decode(payload)
+		if pktCount%100 == 1 {
+			s.log.Info("Browser RTP received", "count", pktCount, "payload_len", len(payload), "err", err, "pcm_len", len(pcm48))
+		}
 		if err != nil {
 			return
 		}

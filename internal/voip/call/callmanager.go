@@ -34,6 +34,8 @@ type CallManager struct {
 	initialTransportSent  bool
 	outgoingPreacceptSent bool
 	acceptedByJid         string
+	peerDeviceJid         string // JID with device ID, populated from first relaylatency
+	callerAlt             types.JID // Caller's PN JID (s.whatsapp.net), from CallCreatorAlt
 	debeEnabled           bool
 
 	encodeBuf    []float32
@@ -184,13 +186,41 @@ func (m *CallManager) RejectCall(ctx context.Context, callID string, reason core
 		return &CallError{"no call with id " + callID}
 	}
 	_ = call.ApplyTransition(Transition{Type: TransitionLocalRejected, Reason: reason})
-	node := signaling.BuildRejectStanza(wanode.MustJID(call.PeerJid), call.CallID, wanode.MustJID(call.CallCreator))
+	peerJid := wanode.MustJID(call.PeerJid)
+	creatorJid := wanode.MustJID(call.CallCreator)
+	callIDStr := call.CallID
+	callerAlt := m.callerAlt // PN JID of the caller (e.g. 5594...@s.whatsapp.net)
 	m.emitState()
 	m.mu.Unlock()
 
-	go func() { _, _ = m.sock.Query(ctx, node) }()
+	go func() {
+		// Strategy 1: Use whatsmeow native RejectCall with caller's PN JID.
+		// This uses the proper PN-based reject that the caller's phone understands.
+		if !callerAlt.IsEmpty() {
+			_ = m.sock.RejectCall(context.Background(), callerAlt, callIDStr)
+			m.log.Info("sent native reject via caller PN", "pn", callerAlt.String(), "call_id", callIDStr)
+		}
+		// Strategy 2: Also send reject to the LID JID as fallback.
+		node := signaling.BuildRejectStanza(peerJid, callIDStr, creatorJid, string(reason))
+		_ = m.sock.SendNode(context.Background(), node)
+		
+		// Strategy 3: Send reject to device :0 LID
+		peerDev0 := peerJid
+		peerDev0.Device = 0
+		peerDev0JidStr := peerDev0.User + ":0@" + peerDev0.Server
+		nodeDev0 := signaling.BuildRejectStanza(wanode.MustJID(peerDev0JidStr), callIDStr, creatorJid, string(reason))
+		_ = m.sock.SendNode(context.Background(), nodeDev0)
+		
+		m.log.Info("sent reject stanzas to LID peers", "to", peerJid.String(), "to_dev0", peerDev0JidStr, "call_id", callIDStr)
+	}()
 	m.cleanupMedia()
 	return nil
+}
+
+func (m *CallManager) SetCallerAlt(jid types.JID) {
+	m.mu.Lock()
+	m.callerAlt = jid
+	m.mu.Unlock()
 }
 
 func (m *CallManager) EndCall(ctx context.Context, reason core.EndCallReason) error {
@@ -206,7 +236,7 @@ func (m *CallManager) EndCall(ctx context.Context, reason core.EndCallReason) er
 	m.emitState()
 	m.mu.Unlock()
 
-	go func() { _, _ = m.sock.Query(ctx, node) }()
+	go func() { _ = m.sock.SendNode(context.Background(), node) }()
 	if m.OnEnded != nil {
 		m.OnEnded(ended)
 	}

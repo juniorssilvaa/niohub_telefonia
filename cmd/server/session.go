@@ -95,11 +95,17 @@ func (s *Session) wireCall(cm *call.CallManager, callID string) {
 			StartedAt: time.Now().UnixMilli(), Status: StatusRinging,
 		})
 		s.mgr.broker.emitIncoming(s.id, c.CallID, c.PeerJid)
+		s.dispatchWebhook("call.incoming", map[string]any{
+			"callId": c.CallID, "peer": c.PeerJid, "direction": "inbound",
+		})
 	}
 	cm.OnStateChange = func(c *call.CallInfo) {
 		if c.IsEnded() {
 			s.removeCall(c.CallID)
 			s.mgr.broker.endCall(c.CallID, string(c.StateData.EndReason))
+			s.dispatchWebhook("call.ended", map[string]any{
+				"callId": c.CallID, "peer": c.PeerJid, "reason": string(c.StateData.EndReason),
+			})
 			return
 		}
 		dir := "outbound"
@@ -116,10 +122,17 @@ func (s *Session) wireCall(cm *call.CallManager, callID string) {
 			rec.StartedAt = existing.StartedAt
 		}
 		s.mgr.broker.upsertCall(rec)
+		s.dispatchWebhook("call.status", map[string]any{
+			"callId": c.CallID, "peer": c.PeerJid, "direction": dir,
+			"status": string(mapStatus(c.StateData.State)),
+		})
 	}
 	cm.OnEnded = func(c *call.CallInfo) {
 		s.removeCall(c.CallID)
 		s.mgr.broker.endCall(c.CallID, string(c.StateData.EndReason))
+		s.dispatchWebhook("call.ended", map[string]any{
+			"callId": c.CallID, "peer": c.PeerJid, "reason": string(c.StateData.EndReason),
+		})
 	}
 	cm.OnPeerAudio = func(pcm16 []float32) {
 		ac, ok := s.reg.get(callID)
@@ -164,6 +177,10 @@ func (s *Session) onIncomingOffer(ctx context.Context, evt *events.CallOffer) {
 		return
 	}
 	cm := s.createCall(callID)
+	// Pass CallCreatorAlt (the caller's PN JID like 5594...@s.whatsapp.net) so we can use it in RejectCall.
+	if !evt.CallCreatorAlt.IsEmpty() {
+		cm.SetCallerAlt(evt.CallCreatorAlt)
+	}
 	cm.HandleCallOffer(ctx, node, evt.From)
 }
 
@@ -176,8 +193,10 @@ func (s *Session) rejectOffer(ctx context.Context, node *waBinary.Node, from typ
 	if creator == "" {
 		creator = from.String()
 	}
-	reject := signaling.BuildRejectStanza(from, info.CallID, wanode.MustJID(creator))
-	_ = wa.NewSocket(s.client).SendNode(ctx, reject)
+	reject := signaling.BuildRejectStanza(from, info.CallID, wanode.MustJID(creator), "busy")
+	go func() {
+		_ = wa.NewSocket(s.client).SendNode(context.Background(), reject)
+	}()
 	s.log.Info("inbound call rejected: session at capacity", "call_id", info.CallID)
 }
 
@@ -210,11 +229,41 @@ func (s *Session) handleEvent(rawEvt any) {
 		if ac, ok := s.callForEvent(evt.From, evt.Data); ok {
 			ac.cm.HandleCallTransport(ctx, wrapCall(evt.From, evt.Data), evt.From)
 		}
+	case *events.CallRelayLatency:
+		// The relaylatency FROM field contains the peer's full JID with device ID (e.g. :66).
+		// We capture this so that terminate/reject can be addressed to the correct device.
+		if ac, ok := s.callForEvent(evt.From, evt.Data); ok {
+			ac.cm.UpdatePeerDeviceJid(evt.From)
+		}
 	case *events.CallTerminate:
 		if ac, ok := s.callForEvent(evt.From, evt.Data); ok {
 			ac.cm.HandleCallTerminate(wrapCall(evt.From, evt.Data))
 		}
 	case *events.CallReject:
+		s.log.Debug("CallReject event received", "from JID", evt.From)
+		isOurs := false
+		var ourDevice uint16
+		if s.client.Store != nil {
+			if s.client.Store.ID != nil {
+				ourDevice = s.client.Store.ID.Device
+				if evt.From.User == s.client.Store.ID.User {
+					isOurs = true
+				}
+			}
+			if !s.client.Store.LID.IsEmpty() {
+				ourDevice = s.client.Store.LID.Device
+				if evt.From.User == s.client.Store.LID.User {
+					isOurs = true
+				}
+			}
+		}
+		if isOurs {
+			senderDevice := evt.From.Device
+			if senderDevice != 0 && senderDevice != ourDevice {
+				s.log.Info("Ignoring CallReject from other companion device", "device", senderDevice)
+				return
+			}
+		}
 		if ac, ok := s.callForEvent(evt.From, evt.Data); ok {
 			ac.cm.HandleCallTerminate(wrapCall(evt.From, evt.Data))
 		}
